@@ -82,6 +82,20 @@
   .grade b{font-size:13px}.grade span{display:block;font-size:11px;color:var(--ink-soft)}
   .campus{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;background:#ece9e0;color:var(--ink)}
   .seats b{font-size:13px}
+  .grouphead{font-family:'Zilla Slab',serif;font-weight:700;font-size:15px;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
+  .grouphead::before{content:"";width:10px;height:10px;border-radius:50%;flex:none}
+  .grouphead.g-open::before{background:var(--open)}
+  .grouphead.g-wait::before{background:var(--wait)}
+  .grouphead.g-open{color:var(--open)}
+  .grouphead.g-wait{color:var(--wait)}
+  .reqcard{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--card)}
+  .reqhead{font-size:14.5px;margin-bottom:2px}
+  .reqhead b{font-family:'IBM Plex Mono',monospace}
+  .reqopts{font-size:13px;color:var(--ink-soft);margin:8px 0 4px}
+  .reqopts b{color:var(--ink);font-family:'IBM Plex Mono',monospace;font-size:12.5px}
+  .reqdone{display:inline-block;margin-left:8px;font-size:12px;font-weight:700;color:var(--open);background:var(--open-bg);padding:2px 9px;border-radius:999px}
+  .reqtodo{display:inline-block;margin-left:8px;font-size:12px;font-weight:600;color:var(--wait)}
+  .reqnone{display:inline-block;margin-left:8px;font-size:12px;color:var(--ink-soft);font-style:italic}
   .empty{padding:16px;color:var(--ink-soft);font-size:13px}
   a.rmp{color:var(--ink);font-weight:600}
 
@@ -105,6 +119,7 @@
   <div class="tabs" role="tablist">
     <button class="tab" id="t-find" role="tab" aria-selected="true" aria-controls="p-find">Find sections</button>
     <button class="tab" id="t-audit" role="tab" aria-selected="false" aria-controls="p-audit">Audit my progress</button>
+    <button class="tab" id="t-major" role="tab" aria-selected="false" aria-controls="p-major">Plan for a major</button>
   </div>
 
   <!-- FIND PANEL -->
@@ -182,6 +197,46 @@
     </div>
     <div id="audit-out"></div>
   </section>
+
+  <!-- MAJOR PANEL -->
+  <section class="panel" id="p-major" role="tabpanel" aria-labelledby="t-major">
+    <p class="hint" style="margin-bottom:14px">Pick where you want to transfer and your intended major. We pull the official
+      <b>assist.org</b> articulation agreement and show which community-college courses satisfy each requirement — plus
+      open async sections for the ones you still need. Entering your completed courses is optional but marks off what's done.</p>
+    <div class="row2">
+      <div class="field">
+        <label for="m-campus">Your campus</label>
+        <select id="m-campus">
+          <option value="Santiago Canyon College">Santiago Canyon College</option>
+          <option value="Santa Ana College">Santa Ana College</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-univ">Transfer university</label>
+        <select id="m-univ"><option value="">Loading…</option></select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="m-major">Major</label>
+      <select id="m-major"><option value="">Pick a university first</option></select>
+    </div>
+    <div class="field">
+      <label>Courses already completed (optional)</label>
+      <div id="m-cc-list"></div>
+      <button class="addlink" id="m-cc-add">+ add course</button>
+      <p class="hint">Use the college's code, e.g. <code>MATH 180</code> or <code>PHYS 250A</code>.</p>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="m-term">Term to search for classes I still need</label>
+        <select id="m-term"></select>
+      </div>
+      <div class="field" style="display:flex;align-items:flex-end">
+        <button class="btn" id="m-go">Build my major plan</button>
+      </div>
+    </div>
+    <div id="major-out"></div>
+  </section>
 </div>
 
 <script>
@@ -204,8 +259,8 @@ document.querySelectorAll('.tab').forEach(tab=>{
 });
 
 function fillTerms(terms){
-  for(const sel of ['#f-term','#a-term']){
-    const s=$(sel); s.innerHTML='';
+  for(const sel of ['#f-term','#a-term','#m-term']){
+    const s=$(sel); if(!s) continue; s.innerHTML='';
     terms.forEach(t=>{
       const o=el('option'); o.value=t.code; o.textContent=t.label; s.appendChild(o);
     });
@@ -244,8 +299,7 @@ function gradeOf(r){
   return [g, v.toFixed(1)+' / 5', r.num_ratings+' ratings'];
 }
 
-function sectionsTable(sections){
-  if(!sections.length) return el('div','empty','No async online sections found for this area/term.');
+function buildTable(sections){
   const card=el('div','tablecard');
   const t=el('table');
   t.innerHTML=`<thead><tr><th>Section</th><th>Campus</th><th>Professor</th><th>RMP</th>
@@ -279,6 +333,22 @@ function sectionsTable(sections){
     tb.appendChild(tr);
   });
   t.appendChild(tb); card.appendChild(t); return card;
+}
+
+function sectionsTable(sections){
+  if(!sections.length) return el('div','empty','No async online sections found for this area/term.');
+  const open = sections.filter(s=>s.availability==='Open');
+  const other = sections.filter(s=>s.availability!=='Open');
+  const wrap = el('div');
+  if(open.length){
+    wrap.appendChild(el('div','grouphead g-open',`Open · ${open.length} section${open.length===1?'':'s'}`));
+    wrap.appendChild(buildTable(open));
+  }
+  if(other.length){
+    wrap.appendChild(el('div','grouphead g-wait',`Waitlisted / Closed · ${other.length} section${other.length===1?'':'s'}`));
+    wrap.appendChild(buildTable(other));
+  }
+  return wrap;
 }
 
 // FIND
@@ -394,6 +464,96 @@ async function runAudit(withFind){
 }
 $('#a-go').onclick=()=>runAudit(true);
 $('#a-only').onclick=()=>runAudit(false);
+
+// ===== MAJOR TRACKER =====
+function mccRow(){
+  const row=el('div','entry');
+  row.innerHTML=`<input type="text" placeholder="Course code (e.g. MATH 180)" data-k="code">
+    <button class="x" aria-label="remove">×</button>`;
+  row.querySelector('.x').onclick=()=>row.remove();
+  return row;
+}
+$('#m-cc-add').onclick=()=>$('#m-cc-list').appendChild(mccRow());
+$('#m-cc-list').appendChild(mccRow());
+
+async function loadUniversities(){
+  const sel=$('#m-univ'); sel.innerHTML='<option value="">Loading…</option>';
+  try{
+    const r=await fetch(`${API}/api/universities?campus=${encodeURIComponent($('#m-campus').value)}`);
+    const list=await r.json();
+    sel.innerHTML='<option value="">Select a university…</option>';
+    let curSys=null;
+    list.forEach(u=>{
+      if(u.system!==curSys){ curSys=u.system;
+        const og=document.createElement('optgroup'); og.label=curSys==='UC'?'University of California':'California State University';
+        og.id='og-'+curSys; sel.appendChild(og); }
+      const o=el('option'); o.value=u.id; o.textContent=u.name;
+      sel.querySelector('#og-'+u.system).appendChild(o);
+    });
+  }catch(e){ sel.innerHTML='<option value="">Failed to load — is the backend up?</option>'; }
+}
+$('#m-campus').onchange=()=>{ loadUniversities(); $('#m-major').innerHTML='<option value="">Pick a university first</option>'; };
+
+$('#m-univ').onchange=async()=>{
+  const mj=$('#m-major'); mj.innerHTML='<option value="">Loading majors…</option>';
+  if(!$('#m-univ').value) return;
+  try{
+    const r=await fetch(`${API}/api/majors?receiving_id=${$('#m-univ').value}&campus=${encodeURIComponent($('#m-campus').value)}`);
+    const list=await r.json();
+    mj.innerHTML='<option value="">Select a major…</option>';
+    list.sort((a,b)=>a.label.localeCompare(b.label)).forEach(m=>{
+      const o=el('option'); o.value=m.key; o.textContent=m.label; mj.appendChild(o);
+    });
+  }catch(e){ mj.innerHTML='<option value="">Failed to load majors</option>'; }
+};
+
+function optsText(options){
+  // options: [{courses:[...],conjunction}] -> "A and B  OR  C"
+  return options.map(o=>o.courses.join(` ${(o.conjunction||'And').toLowerCase()} `)).join('   OR   ');
+}
+
+function renderMajorPlan(d){
+  const box=el('div');
+  const a=d.agreement;
+  box.appendChild(el('div','gaptitle',`${a.name} → ${a.receiving}`));
+  box.appendChild(el('p','hint',`Agreement year ${a.year} · from ${a.sending} · lower-division major prep: ${d.satisfied} of ${d.total} requirements complete`));
+  if(d.ap_note && d.ap_note.length){
+    box.appendChild(el('div','notes',`<b>Your AP exams</b> (${d.ap_note.join(', ')}) may substitute for some requirements, but AP-for-major-prep rules vary by campus — confirm each on assist.org or with a counselor. We don't auto-apply them here.`));
+  }
+  d.requirements.forEach(r=>{
+    const card=el('div','reqcard');
+    const status = r.satisfied_by ? `<span class="reqdone">✓ done · ${r.satisfied_by}</span>`
+      : r.no_articulation ? `<span class="reqnone">no community-college equivalent — must take at the university</span>`
+      : `<span class="reqtodo">needs one of the options below</span>`;
+    card.innerHTML=`<div class="reqhead"><b>${r.receiving}</b> ${r.receiving_title} ${status}</div>`;
+    if(!r.satisfied_by && !r.no_articulation){
+      card.innerHTML+=`<div class="reqopts">Satisfied by: <b>${optsText(r.options)}</b></div>`;
+      if(r.sections && r.sections.length){
+        card.appendChild(sectionsTable(r.sections));
+      }else{
+        card.appendChild(el('div','empty','No async online sections for these courses this term.'));
+      }
+    }
+    box.appendChild(card);
+  });
+  return box;
+}
+
+$('#m-go').onclick=async()=>{
+  const out=$('#major-out'); out.innerHTML='';
+  if(!$('#m-univ').value || !$('#m-major').value){ showErr('#major-out','Pick a university and major first.'); return; }
+  const courses=[...$('#m-cc-list').querySelectorAll('.entry')].map(r=>({code:r.querySelector('[data-k=code]').value.trim()})).filter(c=>c.code);
+  out.appendChild(el('div','loading','<span class="spinner"></span>Pulling the articulation agreement and finding sections…'));
+  try{
+    const r=await fetch(`${API}/api/major-plan`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({college:'rsccd',campus:$('#m-campus').value,receiving_id:parseInt($('#m-univ').value),
+        agreement_key:$('#m-major').value,term:$('#m-term').value,courses,include_rmp:true})});
+    const d=await r.json();
+    out.innerHTML=''; out.appendChild(renderMajorPlan(d));
+  }catch(e){ showErr('#major-out','Failed: '+e.message); }
+};
+loadUniversities();
+
 </script>
 </body>
 </html>
