@@ -86,40 +86,56 @@ class RSCCDAdapter(CollegeAdapter):
 
     def search_sections(self, term, subjects=None, keyword=None, async_online_only=True):
         self._ensure_token()
+        # Query each subject SEPARATELY so a high-volume subject (e.g. ENGL, ~200
+        # sections) can't starve a smaller one (e.g. PHIL) out of the results. Each
+        # query is paginated fully rather than capped at a handful of pages.
         results: list[Section] = []
-        page = 1
-        while page <= 6:
-            payload = _search_payload(page=page, term=term, subjects=subjects, keyword=keyword)
-            r = self._client.post(f"{BASE}/Student/Courses/PostSearchCriteria",
-                                  content=json.dumps(payload), headers=self._headers())
-            try:
-                data = r.json()
-            except Exception:
-                break
-            for s in data.get("Sections", []):
-                methods = s.get("InstructionalMethodsDisplay") or []
-                meetings = s.get("FormattedMeetingTimes") or []
-                comments = s.get("Comments") or ""
-                is_ao = _looks_async_online(methods, meetings, comments)
-                if async_online_only and not is_ao:
-                    continue
-                fac = (s.get("FacultyDisplay") or ["Staff"])[0]
-                results.append(Section(
-                    section=s.get("SectionNameDisplay", ""),
-                    title=s.get("SectionTitleDisplay") or s.get("FullTitleDisplay") or "",
-                    term=s.get("TermDisplay", ""),
-                    dates=s.get("DatesDisplay", ""),
-                    credits=(s.get("CreditsDisplay") or "").replace(".00000", ""),
-                    faculty=fac,
-                    availability=s.get("AvailabilityStatusDisplay", ""),
-                    instructional_methods=methods,
-                    comments=comments,
-                    is_async_online=is_ao,
-                ))
-            if page >= data.get("TotalPages", 1):
-                break
-            page += 1
-            time.sleep(0.15)
+        seen_ids: set[str] = set()
+        subject_list = subjects if subjects else [None]
+        for subj in subject_list:
+            subj_arg = [subj] if subj else None
+            page = 1
+            while page <= 20:  # 20 pages * 100/page = up to 2000 sections per subject
+                payload = _search_payload(page=page, term=term, subjects=subj_arg,
+                                          keyword=keyword)
+                r = self._client.post(f"{BASE}/Student/Courses/PostSearchCriteria",
+                                      content=json.dumps(payload), headers=self._headers())
+                try:
+                    data = r.json()
+                except Exception:
+                    break
+                for s in data.get("Sections", []):
+                    name = s.get("SectionNameDisplay", "")
+                    if name in seen_ids:
+                        continue
+                    seen_ids.add(name)
+                    methods = s.get("InstructionalMethodsDisplay") or []
+                    meetings = s.get("FormattedMeetingTimes") or []
+                    comments = s.get("Comments") or ""
+                    is_ao = _looks_async_online(methods, meetings, comments)
+                    if async_online_only and not is_ao:
+                        continue
+                    fac = (s.get("FacultyDisplay") or ["Staff"])[0]
+                    results.append(Section(
+                        section=name,
+                        title=s.get("SectionTitleDisplay") or s.get("FullTitleDisplay") or "",
+                        term=s.get("TermDisplay", ""),
+                        dates=s.get("DatesDisplay", ""),
+                        credits=(s.get("CreditsDisplay") or "").replace(".00000", ""),
+                        faculty=fac,
+                        availability=s.get("AvailabilityStatusDisplay", ""),
+                        instructional_methods=methods,
+                        comments=comments,
+                        is_async_online=is_ao,
+                        campus=(s.get("LocationCode") or "").strip(),
+                        seats_available=s.get("Available"),
+                        seats_capacity=s.get("Capacity"),
+                        seats_waitlisted=s.get("Waitlisted"),
+                    ))
+                if page >= data.get("TotalPages", 1):
+                    break
+                page += 1
+                time.sleep(0.1)
         return results
 
 
@@ -130,5 +146,5 @@ def _search_payload(page=1, term=None, subjects=None, keyword=None):
         "locations": [], "faculty": [], "onlineCategories": None, "keywordComponents": [],
         "startTime": None, "endTime": None, "startsAtTime": None, "endsAtTime": None,
         "pageNumber": page, "sortOn": "None", "sortDirection": "Ascending",
-        "quantityPerPage": 30, "searchResultsView": "SectionListing",
+        "quantityPerPage": 100, "searchResultsView": "SectionListing",
     }

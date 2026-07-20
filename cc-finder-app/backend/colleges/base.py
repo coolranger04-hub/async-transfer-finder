@@ -21,6 +21,10 @@ class Section:
     instructional_methods: list[str]
     comments: str
     is_async_online: bool
+    campus: str = ""             # "SAC" or "SCC"
+    seats_available: Optional[int] = None
+    seats_capacity: Optional[int] = None
+    seats_waitlisted: Optional[int] = None
     rmp: Optional[dict] = None  # filled in by the RMP enricher
 
 
