@@ -18,10 +18,11 @@ from pydantic import BaseModel
 
 from colleges import get_adapter, list_colleges
 from assist_client import AssistClient
+from articulation import ArticulationClient
 import rmp
 import ge_audit
 
-app = FastAPI(title="CC Course Finder", version="0.1.0")
+app = FastAPI(title="CC Course Finder", version="0.2.0")
 
 # Lock this down to your deployed frontend origin in production.
 app.add_middleware(
@@ -31,6 +32,7 @@ app.add_middleware(
 # --- simple caches so we don't hammer the upstreams ---
 _sections_cache = TTLCache(maxsize=256, ttl=1800)     # 30 min
 _assist_cache = TTLCache(maxsize=64, ttl=86400)        # 24 h
+_artic_cache = TTLCache(maxsize=256, ttl=86400)        # 24 h
 
 
 # ---------- models ----------
@@ -194,6 +196,109 @@ def audit_and_find(req: AuditFindReq):
 @app.get("/healthz")
 def healthz():
     return {"ok": True, "service": "CC Course Finder"}
+
+
+# ---------- major tracker (articulation agreements) ----------
+_SENDING_IDS = {"rsccd": {"Santa Ana College": 14, "Santiago Canyon College": 66}}
+
+
+class MajorFindReq(BaseModel):
+    college: str = "rsccd"
+    campus: str = "Santiago Canyon College"
+    receiving_id: int
+    agreement_key: str
+    term: str
+    ap: list[APExam] = []
+    courses: list[CourseTaken] = []
+    include_rmp: bool = True
+
+
+def _artic():
+    return ArticulationClient()
+
+
+@app.get("/api/universities")
+def universities(campus: str = "Santiago Canyon College"):
+    sid = _SENDING_IDS["rsccd"].get(campus)
+    if not sid:
+        raise HTTPException(400, f"Unknown campus {campus}")
+    ckey = ("univ", sid)
+    if ckey in _artic_cache:
+        return _artic_cache[ckey]
+    data = _artic().receiving_institutions(sid)
+    _artic_cache[ckey] = data
+    return data
+
+
+@app.get("/api/majors")
+def majors(receiving_id: int, campus: str = "Santiago Canyon College"):
+    sid = _SENDING_IDS["rsccd"].get(campus)
+    if not sid:
+        raise HTTPException(400, f"Unknown campus {campus}")
+    ckey = ("majors", sid, receiving_id)
+    if ckey in _artic_cache:
+        return _artic_cache[ckey]
+    data = _artic().majors(sid, receiving_id)
+    _artic_cache[ckey] = data
+    return data
+
+
+@app.post("/api/major-plan")
+def major_plan(req: MajorFindReq):
+    ckey = ("agr", req.agreement_key)
+    if ckey in _artic_cache:
+        agreement = _artic_cache[ckey]
+    else:
+        agreement = _artic().requirements(req.agreement_key)
+        _artic_cache[ckey] = agreement
+
+    # what the student already has (normalize to bare course codes at any campus)
+    have = {c.code.strip().upper() for c in req.courses}
+    # AP credit toward major prep is university-specific; we don't auto-apply it,
+    # but we surface it so the student can check each course's AP substitution.
+    ap_list = [f"{a.exam} ({a.score})" for a in req.ap if a.score >= 3]
+
+    adapter = get_adapter(req.college)
+    rows = []
+    for r in agreement["requirements"]:
+        satisfied_by = None
+        for opt in r["options"]:
+            if all(cc.upper() in have for cc in opt["courses"]):
+                satisfied_by = " + ".join(opt["courses"])
+                break
+        # find async sections for the CC courses that satisfy this requirement
+        sections = []
+        if not satisfied_by and not r["no_articulation"]:
+            wanted = {cc.upper() for opt in r["options"] for cc in opt["courses"]}
+            subjects = sorted({w.split()[0] for w in wanted})
+            ckey2 = (req.college, req.term, tuple(subjects), None)
+            if ckey2 in _sections_cache:
+                secs = _sections_cache[ckey2]
+            else:
+                secs = adapter.search_sections(req.term, subjects=subjects)
+                _sections_cache[ckey2] = secs
+            for s in secs:
+                base = " ".join(s.section.split("-")[:2]).upper()
+                if base in wanted:
+                    sections.append(s)
+            sections = _enrich_and_serialize(sections, adapter.meta, req.include_rmp)
+        rows.append({
+            "receiving": r["receiving"],
+            "receiving_title": r["receiving_title"],
+            "options": r["options"],
+            "no_articulation": r["no_articulation"],
+            "satisfied_by": satisfied_by,
+            "sections": sections,
+        })
+
+    done = sum(1 for x in rows if x["satisfied_by"])
+    return {
+        "agreement": {"name": agreement["name"], "receiving": agreement["receiving"],
+                      "sending": agreement["sending"], "year": agreement["year"]},
+        "total": len(rows), "satisfied": done,
+        "ap_note": ap_list,
+        "requirements": rows,
+    }
 
 
 # --- serve the frontend from this same service (one deploy, one URL) ---
