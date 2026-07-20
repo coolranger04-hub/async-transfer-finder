@@ -80,6 +80,20 @@ def _assist_courses(college_key: str, campus: Optional[str], list_type: str) -> 
     return data
 
 
+def _assist_courses_all_campuses(college_key: str, list_type: str) -> dict:
+    """Union of approved courses across every campus of a district. A course counts
+    for an area if it's approved for that area at ANY campus in the district."""
+    adapter = get_adapter(college_key)
+    merged: dict = {}
+    for campus in adapter.meta.campuses:
+        for ident, info in _assist_courses(college_key, campus, list_type).items():
+            if ident not in merged:
+                merged[ident] = {"areas": set(info["areas"]), "title": info["title"]}
+            else:
+                merged[ident]["areas"].update(info["areas"])
+    return {k: {"areas": sorted(v["areas"]), "title": v["title"]} for k, v in merged.items()}
+
+
 def _enrich_and_serialize(sections, meta, include_rmp):
     school_ids = rmp.resolve_school_ids(meta) if include_rmp else ()
     seen: dict[str, dict | None] = {}
@@ -95,6 +109,10 @@ def _enrich_and_serialize(sections, meta, include_rmp):
             "section": s.section, "title": s.title, "term": s.term, "dates": s.dates,
             "credits": s.credits, "faculty": s.faculty, "availability": s.availability,
             "comments": s.comments, "rmp": r,
+            "campus": s.campus,
+            "seats_available": s.seats_available,
+            "seats_capacity": s.seats_capacity,
+            "seats_waitlisted": s.seats_waitlisted,
         })
     return out
 
@@ -123,7 +141,7 @@ def search(req: SearchReq):
     subjects = req.subjects
     approved = None
     if req.ge_area:
-        approved = _assist_courses(req.college, None, req.list_type)
+        approved = _assist_courses_all_campuses(req.college, req.list_type)
         # narrow subjects to those that have an approved course in the area (speeds search)
         wanted = {ident for ident, v in approved.items()
                   if any(a == req.ge_area or a.startswith(req.ge_area) for a in v["areas"])}
