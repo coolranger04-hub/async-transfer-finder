@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Async Transfer Finder · Santa Ana / Santiago Canyon</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1b2a4a;--ink-soft:#4a5878;--paper:#fbfaf7;--line:#e3e0d8;
+    --hl:#ffd54d;--open:#2e7d4f;--open-bg:#e7f3ec;--wait:#b3512e;--wait-bg:#faece5;
+    --card:#fff;--accent:#1b2a4a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:'Public Sans',sans-serif;font-size:14.5px;line-height:1.5}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 20px 80px}
+  .crumb{font-family:'IBM Plex Mono',monospace;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px}
+  .crumb b{color:var(--ink)}
+  h1{font-family:'Zilla Slab',serif;font-weight:700;font-size:clamp(25px,4vw,36px);line-height:1.12;margin-bottom:6px}
+  h1 .hl{background:linear-gradient(transparent 58%,var(--hl) 58%);padding:0 3px}
+  .sub{color:var(--ink-soft);max-width:660px;margin-bottom:26px}
+  .sub code{font-family:'IBM Plex Mono',monospace;font-size:12.5px;background:#f0eee7;padding:1px 5px;border-radius:4px}
+
+  .tabs{display:flex;gap:6px;margin-bottom:20px;border-bottom:2px solid var(--line)}
+  .tab{border:none;background:none;font:inherit;font-weight:700;color:var(--ink-soft);padding:9px 16px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+  .tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--hl)}
+  .tab:focus-visible{outline:2.5px solid var(--ink);outline-offset:2px}
+
+  .panel{display:none}.panel.on{display:block}
+  .field{margin-bottom:16px}
+  label{display:block;font-weight:600;font-size:13px;margin-bottom:5px}
+  select,input[type=text]{width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:9px;font:inherit;background:var(--card)}
+  select:focus,input:focus{outline:2px solid var(--ink);outline-offset:1px;border-color:var(--ink)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:620px){.row2{grid-template-columns:1fr}}
+
+  .btn{border:none;background:var(--accent);color:#fff;font:inherit;font-weight:700;padding:11px 22px;border-radius:10px;cursor:pointer}
+  .btn:hover{background:#24365c}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.ghost{background:none;color:var(--ink);border:1.5px solid var(--line)}
+  .btn:focus-visible{outline:2.5px solid var(--ink);outline-offset:2px}
+
+  .entry{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+  .entry input{flex:1}
+  .entry .x{border:none;background:#f0eee7;border-radius:8px;width:34px;height:34px;cursor:pointer;font-size:16px;color:var(--ink-soft);flex:none}
+  .addlink{background:none;border:none;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;padding:4px 0;text-decoration:underline}
+
+  .hint{font-size:12px;color:var(--ink-soft);margin-top:4px}
+  .err{background:var(--wait-bg);color:var(--wait);border-radius:9px;padding:10px 12px;font-size:13px;margin:12px 0;font-weight:600}
+
+  /* audit result */
+  .areas{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+  @media(max-width:620px){.areas{grid-template-columns:1fr}}
+  .abox{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+  .abox h3{font-family:'Zilla Slab',serif;font-size:16px;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .dot.g{background:var(--open)}.dot.r{background:var(--wait)}
+  .arow{display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13px}
+  .arow:first-of-type{border-top:none}
+  .acode{font-family:'IBM Plex Mono',monospace;font-weight:600;min-width:34px}
+  .avia{color:var(--ink-soft);font-size:12px}
+  .notes{font-size:12.5px;color:var(--ink-soft);background:#f6f4ee;border-radius:10px;padding:12px 14px;margin-top:6px}
+  .notes b{color:var(--ink)}
+
+  /* section table */
+  .gaptitle{font-family:'Zilla Slab',serif;font-weight:700;font-size:19px;margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+  .gaptitle .pill{font-family:'IBM Plex Mono',monospace;font-size:12px;background:var(--hl);padding:2px 9px;border-radius:999px;color:var(--ink)}
+  .tablecard{background:var(--card);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  thead th{background:var(--ink);color:#fff;text-align:left;font-size:11px;letter-spacing:.05em;text-transform:uppercase;padding:10px 13px}
+  tbody tr{border-top:1px solid var(--line)}
+  tbody tr:hover{background:#f6f4ee}
+  td{padding:11px 13px;vertical-align:middle}
+  .mono{font-family:'IBM Plex Mono',monospace;font-size:12.5px;white-space:nowrap}
+  .status{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+  .status.open{color:var(--open);background:var(--open-bg)}
+  .status.wait{color:var(--wait);background:var(--wait-bg)}
+  .grade{display:inline-flex;align-items:center;gap:8px}
+  .letter{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-family:'Zilla Slab',serif;font-weight:700;font-size:15px;color:#fff;flex:none}
+  .g-A{background:#2e7d4f}.g-B{background:#7a9a3d}.g-C{background:#c8912b}.g-D{background:#b3512e}.g-N{background:#9aa1b0}
+  .grade b{font-size:13px}.grade span{display:block;font-size:11px;color:var(--ink-soft)}
+  .empty{padding:16px;color:var(--ink-soft);font-size:13px}
+  a.rmp{color:var(--ink);font-weight:600}
+
+  .spinner{display:inline-block;width:16px;height:16px;border:2.5px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:spin .7s linear infinite;vertical-align:-3px;margin-right:8px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+  .loading{padding:20px 0;color:var(--ink-soft);font-weight:600}
+  .banner{background:#fff7e0;border:1.5px solid var(--hl);border-radius:11px;padding:13px 16px;font-size:13px;margin-bottom:18px;color:var(--ink)}
+  .banner b{font-weight:700}
+  .banner code{font-family:'IBM Plex Mono',monospace;font-size:12px;background:#fff;padding:1px 5px;border-radius:4px;border:1px solid var(--line)}
+  @media(max-width:620px){.hide-m{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="conn-banner"></div>
+  <div class="crumb">Async Transfer Finder · <b>Santa Ana College / Santiago Canyon College</b></div>
+  <h1>Find <span class="hl">async online</span> classes that actually count</h1>
+  <p class="sub">Search fully-online, no-set-meeting-time sections by GE area — or enter your AP scores and completed courses to see what Cal-GETC/IGETC areas you've cleared and what's left, each gap paired with open sections and professor ratings.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" id="t-find" role="tab" aria-selected="true" aria-controls="p-find">Find sections</button>
+    <button class="tab" id="t-audit" role="tab" aria-selected="false" aria-controls="p-audit">Audit my progress</button>
+  </div>
+
+  <!-- FIND PANEL -->
+  <section class="panel on" id="p-find" role="tabpanel" aria-labelledby="t-find">
+    <div class="row2">
+      <div class="field">
+        <label for="f-term">Term</label>
+        <select id="f-term"></select>
+      </div>
+      <div class="field">
+        <label for="f-area">GE area (Cal-GETC)</label>
+        <select id="f-area">
+          <option value="">— any (use keyword) —</option>
+          <option value="1A">1A · English Composition</option>
+          <option value="1B">1B · Critical Thinking &amp; Composition</option>
+          <option value="1C">1C · Oral Communication</option>
+          <option value="2">2 · Math &amp; Quantitative Reasoning</option>
+          <option value="3A">3A · Arts</option>
+          <option value="3B">3B · Humanities</option>
+          <option value="4">4 · Social &amp; Behavioral Sciences</option>
+          <option value="5A">5A · Physical Science</option>
+          <option value="5B">5B · Biological Science</option>
+          <option value="6">6 · Ethnic Studies</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="f-kw">Keyword (optional — course code or title)</label>
+      <input type="text" id="f-kw" placeholder="e.g. PSYC-C1000 or ethnic studies">
+    </div>
+    <button class="btn" id="f-go">Search sections</button>
+    <div id="find-out"></div>
+  </section>
+
+  <!-- AUDIT PANEL -->
+  <section class="panel" id="p-audit" role="tabpanel" aria-labelledby="t-audit">
+    <div class="row2">
+      <div class="field">
+        <label for="a-list">Pattern</label>
+        <select id="a-list">
+          <option value="Cal-GETC">Cal-GETC (started college Fall 2025+)</option>
+          <option value="IGETC">IGETC (earlier catalog rights)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-campus">Certifying campus</label>
+        <select id="a-campus">
+          <option value="Santiago Canyon College">Santiago Canyon College</option>
+          <option value="Santa Ana College">Santa Ana College</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>AP exams</label>
+      <div id="ap-list"></div>
+      <button class="addlink" id="ap-add">+ add AP exam</button>
+    </div>
+    <div class="field">
+      <label>Courses already completed</label>
+      <div id="cc-list"></div>
+      <button class="addlink" id="cc-add">+ add course</button>
+      <p class="hint">Use the college's code, e.g. <code>PHIL 106</code> or <code>COMM C1000</code>.</p>
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label for="a-term">Term to search for the classes I still need</label>
+        <select id="a-term"></select>
+      </div>
+      <div class="field" style="display:flex;align-items:flex-end;gap:10px">
+        <button class="btn" id="a-go">Audit &amp; find</button>
+        <button class="btn ghost" id="a-only">Audit only</button>
+      </div>
+    </div>
+    <div id="audit-out"></div>
+  </section>
+</div>
+
+<script>
+// API base. Empty string = same server that served this page (the normal case:
+// the backend serves this file). Override only for split local dev via console:
+//   localStorage.setItem('cc_api','http://localhost:8099')
+const API = localStorage.getItem("cc_api") || "";
+
+const $ = s => document.querySelector(s);
+const el = (t, c, h) => { const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e; };
+
+// tabs
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected','false'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+    tab.setAttribute('aria-selected','true');
+    $('#'+tab.getAttribute('aria-controls')).classList.add('on');
+  });
+});
+
+function fillTerms(terms){
+  for(const sel of ['#f-term','#a-term']){
+    const s=$(sel); s.innerHTML='';
+    terms.forEach(t=>{
+      const o=el('option'); o.value=t.code; o.textContent=t.label; s.appendChild(o);
+    });
+  }
+}
+// load terms into both selects
+async function loadTerms(){
+  try{
+    const r = await fetch(`${API}/api/colleges/rsccd/terms`);
+    if(!r.ok) throw new Error('bad status');
+    const terms = await r.json();
+    const order = t => (t.label.includes('Fall 2026')?0:t.label.includes('Spring 2027')?1:2);
+    terms.sort((a,b)=>order(a)-order(b));
+    fillTerms(terms.filter(t=>!t.label.includes('CONT')));
+    $('#conn-banner').innerHTML='';   // connected — no banner
+  }catch(e){
+    // Backend unreachable (e.g. viewing the raw preview). Show a clear banner and
+    // fallback terms so the UI is explorable. Searches still need the backend.
+    fillTerms([{code:'2026FA',label:'Fall 2026'},{code:'2027SP',label:'Spring 2027'},
+               {code:'2026SU',label:'Summer 2026'}]);
+    $('#conn-banner').innerHTML =
+      `<div class="banner"><b>Preview mode — backend not connected.</b> This page is just
+       the interface; the live class data comes from the backend service. You're seeing
+       example terms, and searches won't run until the page is served by the backend.
+       Once you deploy (or run the backend locally and open its address), this banner
+       disappears and everything works.</div>`;
+  }
+}
+loadTerms();
+
+function showErr(sel,msg){ $(sel).innerHTML=''; $(sel).appendChild(el('div','err',msg)); }
+function gradeOf(r){
+  if(!r||!r.num_ratings) return ['N','No ratings','not reviewed'];
+  const v=r.rating;
+  const g = v>=4.3?'A':v>=3.7?'B':v>=3.0?'C':'D';
+  return [g, v.toFixed(1)+' / 5', r.num_ratings+' ratings'];
+}
+
+function sectionsTable(sections){
+  if(!sections.length) return el('div','empty','No async online sections found for this area/term.');
+  const card=el('div','tablecard');
+  const t=el('table');
+  t.innerHTML=`<thead><tr><th>Section</th><th>Professor</th><th>RMP</th>
+    <th class="hide-m">Take again</th><th class="hide-m">Dates</th><th>Status</th></tr></thead>`;
+  const tb=el('tbody');
+  sections.sort((a,b)=>{
+    const ra=a.rmp&&a.rmp.num_ratings?a.rmp.rating:-1, rb=b.rmp&&b.rmp.num_ratings?b.rmp.rating:-1;
+    return rb-ra;
+  });
+  sections.forEach(s=>{
+    const [g,main,subl]=gradeOf(s.rmp);
+    const tr=el('tr');
+    const rmpCell = s.rmp&&s.rmp.legacy_id
+      ? `<a class="rmp" href="https://www.ratemyprofessors.com/professor/${s.rmp.legacy_id}" target="_blank" rel="noopener">`
+      : '<span>';
+    const rmpEnd = s.rmp&&s.rmp.legacy_id ? '</a>':'</span>';
+    tr.innerHTML=`
+      <td class="mono">${s.section}</td>
+      <td style="font-weight:600">${s.faculty}</td>
+      <td><span class="grade"><span class="letter g-${g}">${g==='N'?'–':g}</span>
+        <span>${rmpCell}<b>${main}</b>${rmpEnd}<span>${subl}</span></span></span></td>
+      <td class="hide-m">${s.rmp&&s.rmp.would_take_again>=0?Math.round(s.rmp.would_take_again)+'%':'—'}</td>
+      <td class="hide-m mono">${s.dates}</td>
+      <td><span class="status ${s.availability==='Open'?'open':'wait'}">${s.availability}</span></td>`;
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); card.appendChild(t); return card;
+}
+
+// FIND
+$('#f-go').addEventListener('click',async()=>{
+  const out=$('#find-out'); out.innerHTML='';
+  const area=$('#f-area').value, kw=$('#f-kw').value.trim();
+  if(!area && !kw){ showErr('#find-out','Pick a GE area or enter a keyword.'); return; }
+  out.appendChild(el('div','loading','<span class="spinner"></span>Searching sections and pulling ratings…'));
+  try{
+    const r=await fetch(`${API}/api/search`,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({college:'rsccd',term:$('#f-term').value,ge_area:area||null,keyword:kw||null,include_rmp:true})});
+    const d=await r.json();
+    out.innerHTML='';
+    out.appendChild(el('div','gaptitle',`${d.count} async online section${d.count===1?'':'s'} ${area?`· Area ${area}`:''}`));
+    out.appendChild(sectionsTable(d.sections));
+  }catch(e){ showErr('#find-out','Search failed: '+e.message); }
+});
+
+// AUDIT dynamic rows
+// Official Cal-GETC AP exam list (must match the backend chart). Value is sent as-is.
+const AP_EXAMS = [
+  "Art History","Biology","Calculus AB","Calculus BC","Chemistry",
+  "Chinese Language and Culture","Comparative Government and Politics",
+  "Computer Science A","Computer Science Principles",
+  "English Language and Composition","English Literature and Composition",
+  "Environmental Science","European History","French Language and Culture",
+  "German Language and Culture","Human Geography","Italian Language and Culture",
+  "Japanese Language and Culture","Latin","Macroeconomics","Microeconomics",
+  "Music Theory","Physics 1","Physics 2","Physics C: Electricity and Magnetism",
+  "Physics C: Mechanics","Precalculus","Psychology","Research","Seminar",
+  "Spanish Language and Culture","Spanish Literature and Culture","Statistics",
+  "US Government and Politics","US History","World History"
+];
+function apRow(){
+  const row=el('div','entry');
+  const opts = '<option value="">Select AP exam…</option>' +
+    AP_EXAMS.map(e=>`<option value="${e}">${e}</option>`).join('');
+  row.innerHTML=`<select data-k="exam" style="flex:1">${opts}</select>
+    <select data-k="score" style="max-width:96px">
+      <option value="">Score</option><option>5</option><option>4</option>
+      <option>3</option><option>2</option><option>1</option></select>
+    <button class="x" aria-label="remove">×</button>`;
+  row.querySelector('.x').onclick=()=>row.remove();
+  return row;
+}
+function ccRow(){
+  const row=el('div','entry');
+  row.innerHTML=`<input type="text" placeholder="Course code (e.g. PHIL 106)" data-k="code">
+    <button class="x" aria-label="remove">×</button>`;
+  row.querySelector('.x').onclick=()=>row.remove();
+  return row;
+}
+$('#ap-add').onclick=()=>$('#ap-list').appendChild(apRow());
+$('#cc-add').onclick=()=>$('#cc-list').appendChild(ccRow());
+$('#ap-list').appendChild(apRow());
+$('#cc-list').appendChild(ccRow());
+
+function collectProfile(){
+  const ap=[...$('#ap-list').querySelectorAll('.entry')].map(r=>({
+    exam:r.querySelector('[data-k=exam]').value.trim(),
+    score:parseInt(r.querySelector('[data-k=score]').value)||0
+  })).filter(a=>a.exam);
+  const courses=[...$('#cc-list').querySelectorAll('.entry')].map(r=>({
+    code:r.querySelector('[data-k=code]').value.trim()
+  })).filter(c=>c.code);
+  return {ap,courses};
+}
+
+function renderAudit(a){
+  const box=el('div');
+  const wrap=el('div','areas');
+  const mk=(item,filled)=>{
+    const b=el('div','abox');
+    b.appendChild(el('h3',null,`<span class="dot ${filled?'g':'r'}"></span>${item.area} · ${item.desc}`));
+    if(filled && item.via) item.via.forEach(v=>{
+      const r=el('div','arow'); r.innerHTML=`<span class="avia">via ${v}</span>`; b.appendChild(r);
+    });
+    if(!filled){ const r=el('div','arow'); r.innerHTML=`<span class="avia">needs ${item.need} more course(s)</span>`; b.appendChild(r); }
+    return b;
+  };
+  a.fulfilled.forEach(f=>wrap.appendChild(mk(f,true)));
+  a.remaining.forEach(f=>wrap.appendChild(mk(f,false)));
+  box.appendChild(el('div','gaptitle',`Fulfilled ${a.fulfilled.length} · Remaining ${a.remaining.length}`));
+  box.appendChild(wrap);
+  if(a.notes && a.notes.length){
+    const n=el('div','notes','<b>Notes</b><br>'+a.notes.map(x=>'· '+x).join('<br>'));
+    box.appendChild(n);
+  }
+  return box;
+}
+
+async function runAudit(withFind){
+  const out=$('#audit-out'); out.innerHTML='';
+  const {ap,courses}=collectProfile();
+  if(!ap.length && !courses.length){ showErr('#audit-out','Add at least one AP exam or completed course.'); return; }
+  const body={college:'rsccd',campus:$('#a-campus').value,list_type:$('#a-list').value,ap,courses};
+  out.appendChild(el('div','loading',`<span class="spinner"></span>${withFind?'Auditing and finding open sections…':'Running audit…'}`));
+  try{
+    if(!withFind){
+      const r=await fetch(`${API}/api/audit`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const a=await r.json(); out.innerHTML=''; out.appendChild(renderAudit(a)); return;
+    }
+    body.term=$('#a-term').value; body.include_rmp=true;
+    const r=await fetch(`${API}/api/audit-and-find`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json(); out.innerHTML='';
+    out.appendChild(renderAudit(d.audit));
+    d.gaps.forEach(g=>{
+      const h=el('div','gaptitle'); h.innerHTML=`Area ${g.area} <span class="pill">${g.desc}</span>`;
+      out.appendChild(h);
+      out.appendChild(sectionsTable(g.sections));
+    });
+  }catch(e){ showErr('#audit-out','Failed: '+e.message); }
+}
+$('#a-go').onclick=()=>runAudit(true);
+$('#a-only').onclick=()=>runAudit(false);
+</script>
+</body>
+</html>
