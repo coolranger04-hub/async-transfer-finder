@@ -80,6 +80,8 @@
   .letter{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-family:'Zilla Slab',serif;font-weight:700;font-size:15px;color:#fff;flex:none}
   .g-A{background:#2e7d4f}.g-B{background:#7a9a3d}.g-C{background:#c8912b}.g-D{background:#b3512e}.g-N{background:#9aa1b0}
   .grade b{font-size:13px}.grade span{display:block;font-size:11px;color:var(--ink-soft)}
+  .campus{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:6px;background:#ece9e0;color:var(--ink)}
+  .seats b{font-size:13px}
   .empty{padding:16px;color:var(--ink-soft);font-size:13px}
   a.rmp{color:var(--ink);font-weight:600}
 
@@ -246,8 +248,8 @@ function sectionsTable(sections){
   if(!sections.length) return el('div','empty','No async online sections found for this area/term.');
   const card=el('div','tablecard');
   const t=el('table');
-  t.innerHTML=`<thead><tr><th>Section</th><th>Professor</th><th>RMP</th>
-    <th class="hide-m">Take again</th><th class="hide-m">Dates</th><th>Status</th></tr></thead>`;
+  t.innerHTML=`<thead><tr><th>Section</th><th>Campus</th><th>Professor</th><th>RMP</th>
+    <th class="hide-m">Take again</th><th>Seats</th><th class="hide-m">Dates</th><th>Status</th></tr></thead>`;
   const tb=el('tbody');
   sections.sort((a,b)=>{
     const ra=a.rmp&&a.rmp.num_ratings?a.rmp.rating:-1, rb=b.rmp&&b.rmp.num_ratings?b.rmp.rating:-1;
@@ -260,12 +262,18 @@ function sectionsTable(sections){
       ? `<a class="rmp" href="https://www.ratemyprofessors.com/professor/${s.rmp.legacy_id}" target="_blank" rel="noopener">`
       : '<span>';
     const rmpEnd = s.rmp&&s.rmp.legacy_id ? '</a>':'</span>';
+    const seats = (s.seats_available!=null && s.seats_capacity!=null)
+      ? `<b>${s.seats_available}</b>/${s.seats_capacity}` +
+        (s.seats_waitlisted ? ` <span style="color:var(--wait)">·${s.seats_waitlisted} wl</span>` : '')
+      : '—';
     tr.innerHTML=`
       <td class="mono">${s.section}</td>
+      <td><span class="campus">${s.campus||'—'}</span></td>
       <td style="font-weight:600">${s.faculty}</td>
       <td><span class="grade"><span class="letter g-${g}">${g==='N'?'–':g}</span>
         <span>${rmpCell}<b>${main}</b>${rmpEnd}<span>${subl}</span></span></span></td>
       <td class="hide-m">${s.rmp&&s.rmp.would_take_again>=0?Math.round(s.rmp.would_take_again)+'%':'—'}</td>
+      <td class="mono seats">${seats}</td>
       <td class="hide-m mono">${s.dates}</td>
       <td><span class="status ${s.availability==='Open'?'open':'wait'}">${s.availability}</span></td>`;
     tb.appendChild(tr);
